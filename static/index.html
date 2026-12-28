@@ -306,6 +306,7 @@
   </div>
 
   <div class="top-actions">
+    <a id="worldSwitchLink" href="https://wirmachenmoneyhavbubu.github.io/luk-v71-world-scanner/" style="cursor:pointer; border:1px solid var(--border); background:var(--panel-2); color:var(--aqua); padding:8px 13px; border-radius:8px; font-size:13px; font-weight:700; text-decoration:none;">🌍 Zum Welt-Scanner (Ex-USA)</a>
     <label class="chk-row" style="margin:0; background:#151f30; padding:7px 12px; border-radius:8px; border:1px solid var(--border);">
       <input type="checkbox" id="autoScanToggle" />
       <span>🔄 Auto-Pilot (alle <input type="number" id="autoIntervalMin" value="3" min="1" max="60" style="width:46px; padding:2px 5px;" /> Min. + Sound)</span>
@@ -527,6 +528,10 @@
 
 <script>
   const IS_CLOUD_PAGES = window.location.hostname.endsWith("github.io");
+  if (!IS_CLOUD_PAGES) {
+    const wl = document.getElementById("worldSwitchLink");
+    if (wl) wl.href = `http://${window.location.hostname}:8766`;
+  }
   let allResults = [];
   let lastCloudMeta = null;
   let seenAlertKeys = new Set();
