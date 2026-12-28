@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Luk v7.1" />
+  <meta name="theme-color" content="#0b0f17" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>Luk v7.1 – Live US-Market Scanner & Trade Cockpit</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --panel-2: #192233;
+      --border: #263248;
+      --text: #e6edf7;
+      --muted: #8ea0bc;
+      --lime: #00e676;
+      --teal: #1de9b6;
+      --aqua: #00b0ff;
+      --amber: #ffb300;
+      --red: #ff5252;
+      --purple: #b388ff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding-bottom: 60px;
+    }
+    header {
+      background: linear-gradient(180deg, #131c2e 0%, #0e1420 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-logo {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, #00e676, #00b0ff);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 900; color: #06101a; font-size: 17px;
+    }
+    .brand h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+    .brand p { font-size: 12px; color: var(--muted); }
+
+    .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      transition: all 0.15s ease;
+    }
+    button:hover { border-color: #3e5275; background: #212d42; }
+    .btn-primary {
+      background: linear-gradient(135deg, #00c853, #009688);
+      border: none;
+      color: #fff;
+      padding: 9px 18px;
+      font-size: 13.5px;
+      box-shadow: 0 4px 14px rgba(0, 200, 83, 0.25);
+    }
+    .btn-primary:hover { filter: brightness(1.08); background: linear-gradient(135deg, #00e676, #00bfa5); }
+    .btn-primary:disabled { opacity: 0.55; cursor: wait; }
+
+    .container { max-width: 1620px; margin: 0 auto; padding: 18px 22px; }
+
+    /* Market Ampel Banner */
+    .regime-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .regime-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .regime-card .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
+    .regime-card .val { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 700;
+    }
+    .pill-green { background: rgba(0, 230, 118, 0.14); color: var(--lime); border: 1px solid rgba(0, 230, 118, 0.35); }
+    .pill-teal  { background: rgba(29, 233, 182, 0.14); color: var(--teal); border: 1px solid rgba(29, 233, 182, 0.35); }
+    .pill-aqua  { background: rgba(0, 176, 255, 0.14); color: var(--aqua); border: 1px solid rgba(0, 176, 255, 0.35); }
+    .pill-amber { background: rgba(255, 179, 0, 0.15); color: var(--amber); border: 1px solid rgba(255, 179, 0, 0.35); }
+    .pill-red   { background: rgba(255, 82, 82, 0.15); color: var(--red); border: 1px solid rgba(255, 82, 82, 0.35); }
+    .pill-gray  { background: rgba(142, 160, 188, 0.12); color: var(--muted); border: 1px solid rgba(142, 160, 188, 0.25); }
+
+    /* Controls Bar */
+    .controls-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px 18px;
+      margin-bottom: 16px;
+    }
+    .controls-top {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+    }
+    .tf-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .tf-chip {
+      padding: 6px 12px; border-radius: 7px; font-size: 12.5px; font-weight: 700;
+      border: 1px solid var(--border); background: #0e1420; color: var(--muted); cursor: pointer;
+      user-select: none;
+    }
+    .tf-chip.active {
+      background: rgba(0, 176, 255, 0.18);
+      color: #fff;
+      border-color: var(--aqua);
+    }
+
+    .quick-inputs { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .field-inline { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+    input[type="number"], input[type="text"], select, textarea {
+      background: #0d131f;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 9px;
+      border-radius: 6px;
+      font-size: 12.5px;
+    }
+    input[type="number"] { width: 88px; }
+
+    .drawer {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      display: none;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 14px;
+    }
+    .drawer.open { display: grid; }
+    .fg { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+    .fg label { font-weight: 600; color: #b8c7df; }
+    .chk-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text); cursor: pointer; margin-top: 4px; }
+
+    /* Filter Tabs */
+    .tabs-row {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      margin-bottom: 12px;
+    }
+    .cat-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .cat-tab {
+      padding: 8px 14px; border-radius: 8px; font-size: 12.5px; font-weight: 700;
+      background: var(--panel); border: 1px solid var(--border); color: var(--muted); cursor: pointer;
+      display: flex; align-items: center; gap: 7px;
+    }
+    .cat-tab.active { background: var(--panel-2); color: #fff; border-color: var(--aqua); }
+    .cat-count {
+      background: rgba(255,255,255,0.08); padding: 1px 7px; border-radius: 99px; font-size: 11px;
+    }
+
+    /* Table */
+    .table-wrap {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    thead th {
+      background: #0f1623;
+      color: var(--muted);
+      font-weight: 700;
+      text-align: left;
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      cursor: pointer;
+    }
+    thead th:hover { color: #fff; }
+    tbody tr { border-bottom: 1px solid rgba(38, 50, 72, 0.55); transition: background 0.1s; }
+    tbody tr:hover { background: rgba(0, 176, 255, 0.05); }
+    tbody tr.row-aplus { background: rgba(0, 230, 118, 0.06); }
+    tbody tr.row-buy   { background: rgba(29, 233, 182, 0.04); }
+    td { padding: 10px 12px; white-space: nowrap; vertical-align: middle; }
+
+    .sym-cell { display: flex; flex-direction: column; gap: 2px; }
+    .sym-ticker { font-weight: 800; font-size: 14px; color: #fff; display: flex; align-items: center; gap: 6px; }
+    .sym-sub { font-size: 11px; color: var(--muted); max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+
+    .trade-box { display: flex; flex-direction: column; gap: 2px; }
+    .mono { font-family: "JetBrains Mono", Consolas, monospace; }
+    .tv-link {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: #1e293b; color: #38bdf8; border: 1px solid #334155;
+      padding: 5px 10px; border-radius: 6px; text-decoration: none; font-weight: 700; font-size: 12px;
+    }
+    .tv-link:hover { background: #0284c7; color: #fff; border-color: #38bdf8; }
+
+    .empty-state {
+      text-align: center; padding: 48px 20px; color: var(--muted);
+    }
+    .empty-state h3 { color: var(--text); margin-bottom: 8px; font-size: 16px; }
+
+    /* Modal für Pine Screener Code */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+      display: none; align-items: center; justify-content: center; z-index: 100; padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      max-width: 920px; width: 100%; max-height: 86vh; display: flex; flex-direction: column;
+    }
+    .modal-head {
+      padding: 16px 20px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .modal-body { padding: 16px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+    pre {
+      background: #090d14; border: 1px solid var(--border); border-radius: 8px;
+      padding: 14px; overflow-x: auto; font-size: 12px; color: #cbd5e1; max-height: 440px;
+    }
+    .warning-banner {
+      background: rgba(255, 179, 0, 0.12);
+      border: 1px solid rgba(255, 179, 0, 0.4);
+      color: #ffd54f;
+      padding: 11px 16px;
+      border-radius: 9px;
+      margin-bottom: 14px;
+      font-size: 13px;
+      display: none;
+    }
+    /* Mobile Smartphone Card-Ansicht (Urlaub / Unterwegs) */
+    .mobile-cards { display: none; flex-direction: column; gap: 10px; }
+    .m-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .m-card.row-aplus { border-color: rgba(0, 230, 118, 0.55); background: linear-gradient(180deg, rgba(0,230,118,0.08), var(--panel)); }
+    .m-card.row-buy   { border-color: rgba(29, 233, 182, 0.45); background: linear-gradient(180deg, rgba(29,233,182,0.06), var(--panel)); }
+    .m-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .m-sym { font-size: 17px; font-weight: 800; color: #fff; display: flex; align-items: center; gap: 7px; }
+    .m-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: #0d131f;
+      border: 1px solid rgba(38, 50, 72, 0.7);
+      border-radius: 9px;
+      padding: 10px;
+      font-size: 12.5px;
+    }
+    .m-kv { display: flex; flex-direction: column; gap: 1px; }
+    .m-kv span { font-size: 10.5px; color: var(--muted); text-transform: uppercase; }
+    .m-kv b { font-size: 13.5px; }
+    .m-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .m-tv-btn {
+      flex: 1; text-align: center; justify-content: center; padding: 9px 12px; font-size: 13px;
+    }
+
+    @media (max-width: 820px) {
+      header { padding: 12px 14px; position: static; }
+      .brand h1 { font-size: 15.5px; }
+      .top-actions { width: 100%; }
+      .btn-primary { width: 100%; justify-content: center; text-align: center; padding: 12px; font-size: 14px; }
+      .container { padding: 11px; }
+      .controls-box { padding: 12px; }
+      .table-wrap { display: none; }
+      .mobile-cards { display: flex; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-logo">L7</div>
+    <div>
+      <h1>Luk v7.1 – Live US-Market Scanner & Trade Cockpit</h1>
+      <p id="scanStatusLine">Bereit • Scannt alle ~2.700 liquiden US-Aktien nach Major-AVWAP, 9/21/50 EMA & Tight LoD-Stop</p>
+    </div>
+  </div>
+
+  <div class="top-actions">
+    <label class="chk-row" style="margin:0; background:#151f30; padding:7px 12px; border-radius:8px; border:1px solid var(--border);">
+      <input type="checkbox" id="autoScanToggle" />
+      <span>🔄 Auto-Pilot (alle <input type="number" id="autoIntervalMin" value="3" min="1" max="60" style="width:46px; padding:2px 5px;" /> Min. + Sound)</span>
+    </label>
+    <button onclick="exportTradingViewWatchlist()" title="Exportiert die angezeigten Aktien als .txt für den direkten TradingView Watchlist-Import">📥 TV-Watchlist (.txt)</button>
+    <button onclick="openPineModal()">🌲 TradingView Pine-Screener Code</button>
+    <button class="btn-primary" id="btnScanNow" onclick="runScan(false)">⚡ JETZT KOMPLETTEN US-MARKT SCANNEN</button>
+  </div>
+</header>
+
+<div class="container">
+  <div id="mktWarningBanner" class="warning-banner"></div>
+
+  <!-- Markt-Ampel -->
+  <div class="regime-bar">
+    <div class="regime-card">
+      <span class="lbl">Markt-Benchmark (<span id="lblBench">QQQ</span>)</span>
+      <div class="val" id="valBench">—</div>
+    </div>
+    <div class="regime-card">
+      <span class="lbl">Marktbreite (<span id="lblIwm">IWM</span>) & Sektor (<span id="lblSec">SOXX</span>)</span>
+      <div class="val" id="valBreadthSec">—</div>
+    </div>
+    <div class="regime-card">
+      <span class="lbl">US-Handelssession & Universum</span>
+      <div class="val" id="valUniverse">—</div>
+    </div>
+    <div class="regime-card">
+      <span class="lbl">Aktive Einstiege / Pullback-Leader</span>
+      <div class="val" id="valSummaryHits">—</div>
+    </div>
+  </div>
+
+  <!-- Steuerung & Strategie-Parameter -->
+  <div class="controls-box">
+    <div class="controls-top">
+      <div class="tf-group">
+        <span style="font-size:12px; color:var(--muted); font-weight:700; margin-right:4px;">ZEITRAHMEN:</span>
+        <div class="tf-chip active" data-tf="1d" onclick="toggleTf(this)">1D (Tageschart)</div>
+        <div class="tf-chip active" data-tf="1h" onclick="toggleTf(this)">1H (Stunde)</div>
+        <div class="tf-chip active" data-tf="15m" onclick="toggleTf(this)">15m (Intraday)</div>
+        <div class="tf-chip" data-tf="5m" onclick="toggleTf(this)">5m (Fast Execution)</div>
+      </div>
+
+      <div class="quick-inputs">
+        <div class="field-inline">
+          <span>Kontogröße ($):</span>
+          <input type="number" id="accountSize" value="50000" step="1000" />
+        </div>
+        <div class="field-inline">
+          <span>Risiko/Trade (%):</span>
+          <input type="number" id="riskPct" value="0.3" step="0.05" min="0.05" max="5" style="width:68px;" />
+        </div>
+        <div class="field-inline">
+          <span style="color:var(--lime); font-weight:700;">Min. ADR%:</span>
+          <input type="number" id="minAdrPct" value="5.0" step="0.5" min="0" max="20" style="width:66px; border-color:rgba(0,230,118,0.45);" />
+        </div>
+        <div class="field-inline">
+          <span>Max Stop (x ADR):</span>
+          <input type="number" id="maxStopAdr" value="1.0" step="0.1" min="0.2" max="3.0" style="width:64px;" />
+        </div>
+        <div class="field-inline">
+          <span>Marktfilter:</span>
+          <select id="mktMode">
+            <option value="flex" selected>Flexibel (QQQ &gt; 50 oder &gt; 9)</option>
+            <option value="strict">Strikt (QQQ &gt; 50 EMA)</option>
+            <option value="off">Aus (Nur Einzelaktie)</option>
+          </select>
+        </div>
+        <button onclick="toggleDrawer()">⚙️ Alle Luk v7.1 Filter &amp; Push-Alerts</button>
+      </div>
+    </div>
+
+    <!-- Erweiterte Luk v7.1 Einstellungen -->
+    <div class="drawer" id="advDrawer">
+      <div class="fg">
+        <label>Min. Ø Tages-Dollar-Volumen (Mio. $)</label>
+        <input type="number" id="minDolVolM" value="100" step="25" />
+        <label style="margin-top:6px;">Min. 3M oder 6M Momentum (%)</label>
+        <input type="number" id="minMom3m6m" value="25" step="5" />
+        <label style="margin-top:6px;">Min. RS-Score vs. QQQ (1–99)</label>
+        <input type="number" id="minRs" value="60" step="5" />
+      </div>
+
+      <div class="fg">
+        <label>Min. Closing Range Trigger-Kerze (%)</label>
+        <input type="number" id="minCrPct" value="55" step="5" />
+        <label style="margin-top:6px;">Max. EMA-Cluster-Spreizung (x ABR)</label>
+        <input type="number" id="maxClusterAbr" value="3.0" step="0.2" />
+        <label style="margin-top:6px;">Max. Extension über EMA 9 (x ABR)</label>
+        <input type="number" id="maxExt9Abr" value="1.5" step="0.1" />
+        <label style="margin-top:6px;">Max. absoluter LoD-Stop (%)</label>
+        <input type="number" id="maxStopPct" value="6.0" step="0.5" />
+      </div>
+
+      <div class="fg">
+        <label>AVWAP-Anker &amp; Intraday-Modus</label>
+        <select id="avwapMode">
+          <option value="auto" selected>Auto (Daily-Major auf Intraday)</option>
+          <option value="chart">Immer Chart-Timeframe</option>
+        </select>
+        <select id="intraTrendMode" style="margin-top:6px;">
+          <option value="luk_mtf" selected>Tages-Leading + Intraday-Pullback (Luk MTF)</option>
+          <option value="daily_plus_50">Tages-Leading + Chart &gt; 50 EMA</option>
+          <option value="chart_only">Nur Chart-Timeframe (&gt;50 &amp; &gt;150)</option>
+        </select>
+        <label style="margin-top:6px;">Eigene Ticker-Liste (leer = ganzer US-Markt)</label>
+        <input type="text" id="customTickers" placeholder="z.B. NVDA, PLTR, ANF, TENB" />
+      </div>
+
+      <div class="fg">
+        <label>Signal-Regeln</label>
+        <label class="chk-row"><input type="checkbox" id="enable21Bounce" checked /> Setup B (21/50 EMA Shakeout-Bounce)</label>
+        <label class="chk-row"><input type="checkbox" id="useAvwapBreak" checked /> Setup A: EMA 9 + AVWAP Reclaim</label>
+        <label class="chk-row"><input type="checkbox" id="requireVwapIntra" checked /> Intraday: Kurs über Session-VWAP</label>
+        <label class="chk-row"><input type="checkbox" id="requirePrevHigh" checked /> Intraday: Bruch über Vorkerzen-Hoch</label>
+        <label class="chk-row"><input type="checkbox" id="onlyConfirmed" /> Nur abgeschlossene Kerzen</label>
+        <label class="chk-row"><input type="checkbox" id="includeShorts" /> Auch Pullback-Shorts scannen</label>
+      </div>
+
+      <div class="fg">
+        <label>📲 Handy-Push Alerts (Optional: Discord / Telegram)</label>
+        <input type="text" id="discordWebhook" placeholder="Discord Webhook URL (optional)" />
+        <input type="text" id="tgBotToken" placeholder="Telegram Bot Token (optional)" style="margin-top:4px;" />
+        <input type="text" id="tgChatId" placeholder="Telegram Chat-ID (optional)" style="margin-top:4px;" />
+        <button onclick="testWebhook()" style="margin-top:6px;">🔔 Test-Push senden</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ergebnis-Tabs & Suche -->
+  <div class="tabs-row">
+    <div class="cat-tabs">
+      <div class="cat-tab active" data-cat="ACTIONABLE" onclick="setCategory('ACTIONABLE', this)">
+        🎯 Alle Einstiege &amp; Pullback-Fokus <span class="cat-count" id="cntActionable">0</span>
+      </div>
+      <div class="cat-tab" data-cat="BUY_NOW" onclick="setCategory('BUY_NOW', this)">
+        🟢 KAUF JETZT (A+ / Setup A / B) <span class="cat-count" id="cntBuyNow">0</span>
+      </div>
+      <div class="cat-tab" data-cat="RECENT_WIDE" onclick="setCategory('RECENT_WIDE', this)">
+        ⚡ Frische Signale &amp; 5m-Timing <span class="cat-count" id="cntRecentWide">0</span>
+      </div>
+      <div class="cat-tab" data-cat="PULLBACK_WATCH" onclick="setCategory('PULLBACK_WATCH', this)">
+        👀 In Pullback-Zone (Watchlist) <span class="cat-count" id="cntPullback">0</span>
+      </div>
+      <div class="cat-tab" data-cat="SHORT_NOW" onclick="setCategory('SHORT_NOW', this)">
+        🔴 Shorts <span class="cat-count" id="cntShorts">0</span>
+      </div>
+      <div class="cat-tab" data-cat="ALL" onclick="setCategory('ALL', this)">
+        📋 Alle gescannten Leader <span class="cat-count" id="cntAll">0</span>
+      </div>
+    </div>
+
+    <div style="display:flex; gap:8px; align-items:center;">
+      <input type="text" id="searchFilter" placeholder="🔍 Ticker / Sektor filtern..." oninput="renderTable()" style="width:200px;" />
+    </div>
+  </div>
+
+  <!-- Ergebnis-Tabelle -->
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th onclick="sortBy('timeframe')">TF</th>
+          <th onclick="sortBy('symbol')">Aktie / Sektor</th>
+          <th onclick="sortBy('priority')">Luk v7.1 Signal-Status</th>
+          <th onclick="sortBy('price')">Kurs / Entry</th>
+          <th onclick="sortBy('stop_adr')">LoD-Stop (% | x ADR)</th>
+          <th onclick="sortBy('pos_pct_account')">Pos-Größe (Stk | %)</th>
+          <th>Ziele (+3R | +5R)</th>
+          <th onclick="sortBy('adr_pct')">ADR%</th>
+          <th onclick="sortBy('rs_score')">RS</th>
+          <th onclick="sortBy('perf_3m')">3M | 6M Perf</th>
+          <th onclick="sortBy('dist_avwap_pct')">AVWAP &amp; Konfluenz</th>
+          <th onclick="sortBy('cluster_abr')">Cluster / CR%</th>
+          <th onclick="sortBy('bt_net_r')">Backtest (R)</th>
+          <th>Chart</th>
+        </tr>
+      </thead>
+      <tbody id="resultsBody">
+        <tr>
+          <td colspan="14">
+            <div class="empty-state">
+              <h3>Starte ersten Live-Scan...</h3>
+              <p>Alle US-Aktien auf NASDAQ, NYSE &amp; AMEX werden nach deiner Luk v7.1 Strategie gefiltert.</p>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Smartphone App-Cards (wird auf Handy-Bildschirmen automatisch statt der breiten Tabelle gezeigt) -->
+  <div class="mobile-cards" id="mobileCardsWrap"></div>
+</div>
+
+<!-- Modal für TradingView Pine Screener Code -->
+<div class="modal-backdrop" id="pineModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>🌲 Luk v7.1 – TradingView Pine Screener Edition</h3>
+      <button onclick="closePineModal()">✕ Schließen</button>
+    </div>
+    <div class="modal-body">
+      <p style="font-size:13px; color:var(--muted);">
+        Falls du zusätzlich direkt innerhalb von <b>TradingView (Produkte → Screener → Pine Screener)</b> scannen willst:
+        Kopiere diesen speziell entschlackten Code als neuen Indikator in TradingView. Filtere dort auf
+        <b><code>1. Signal-Code &gt;= 2</code></b> für sofortige Kaufsignale (<code>4 = A+</code>, <code>3 = Setup A</code>, <code>2 = Setup B</code>)
+        oder <b><code>&gt;= 1</code></b> für alle Leader in der Pullback-Zone!
+      </p>
+      <div style="display:flex; gap:10px;">
+        <button class="btn-primary" onclick="copyPineCode()">📋 Kompletten Pine-Code kopieren</button>
+        <span id="copyConfirm" style="color:var(--lime); font-size:13px; align-self:center;"></span>
+      </div>
+      <pre id="pineCodeBox">Lade Code...</pre>
+    </div>
+  </div>
+</div>
+
+<script>
+  const IS_CLOUD_PAGES = window.location.hostname.endsWith("github.io");
+  let allResults = [];
+  let lastCloudMeta = null;
+  let seenAlertKeys = new Set();
+  let activeCategory = "ACTIONABLE";
+  let sortField = "quality_score";
+  let sortAsc = false;
+  let autoTimer = null;
+
+  function playAlertBeep() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [587.33, 880.0].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.14, ctx.currentTime + idx * 0.16);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.16 + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + idx * 0.16);
+        osc.stop(ctx.currentTime + idx * 0.16 + 0.26);
+      });
+    } catch (e) {}
+  }
+
+  function toggleTf(el) {
+    el.classList.toggle("active");
+    const active = document.querySelectorAll(".tf-chip.active");
+    if (active.length === 0) el.classList.add("active");
+    if (IS_CLOUD_PAGES && allResults.length) {
+      refreshCloudCountsAndRender();
+    }
+  }
+
+  function toggleDrawer() {
+    document.getElementById("advDrawer").classList.toggle("open");
+  }
+
+  function getSelectedTimeframes() {
+    return Array.from(document.querySelectorAll(".tf-chip.active")).map(el => el.dataset.tf);
+  }
+
+  function collectPayload(forceDaily = false) {
+    return {
+      timeframes: getSelectedTimeframes(),
+      account_size: parseFloat(document.getElementById("accountSize").value) || 50000,
+      risk_pct: parseFloat(document.getElementById("riskPct").value) || 0.3,
+      min_adr_pct: isNaN(parseFloat(document.getElementById("minAdrPct").value)) ? 5.0 : parseFloat(document.getElementById("minAdrPct").value),
+      max_stop_adr: parseFloat(document.getElementById("maxStopAdr").value) || 1.0,
+      max_stop_pct: parseFloat(document.getElementById("maxStopPct").value) || 6.0,
+      mkt_mode: document.getElementById("mktMode").value,
+      min_dol_vol_m: parseFloat(document.getElementById("minDolVolM").value) || 100,
+      min_mom_3m6m: parseFloat(document.getElementById("minMom3m6m").value) || 25,
+      min_rs: parseFloat(document.getElementById("minRs").value) || 60,
+      min_cr_pct: parseFloat(document.getElementById("minCrPct").value) || 55,
+      max_cluster_abr: parseFloat(document.getElementById("maxClusterAbr").value) || 3.0,
+      max_ext9_abr: parseFloat(document.getElementById("maxExt9Abr").value) || 1.5,
+      avwap_mode: document.getElementById("avwapMode").value,
+      intra_trend_mode: document.getElementById("intraTrendMode").value,
+      custom_tickers: document.getElementById("customTickers").value,
+      enable_21_bounce: document.getElementById("enable21Bounce").checked,
+      use_avwap_break: document.getElementById("useAvwapBreak").checked,
+      require_vwap_intra: document.getElementById("requireVwapIntra").checked,
+      require_prev_high: document.getElementById("requirePrevHigh").checked,
+      only_confirmed: document.getElementById("onlyConfirmed").checked,
+      include_shorts: document.getElementById("includeShorts").checked,
+      discord_webhook: document.getElementById("discordWebhook").value,
+      telegram_bot_token: document.getElementById("tgBotToken").value,
+      telegram_chat_id: document.getElementById("tgChatId").value,
+      force_refresh_daily: forceDaily
+    };
+  }
+
+  function saveLocalPrefs() {
+    try {
+      localStorage.setItem("luk_prefs", JSON.stringify({
+        account_size: document.getElementById("accountSize").value,
+        risk_pct: document.getElementById("riskPct").value,
+        min_adr_pct: document.getElementById("minAdrPct").value,
+        max_stop_adr: document.getElementById("maxStopAdr").value
+      }));
+    } catch (e) {}
+  }
+
+  function recomputeDynamicRow(rawRow) {
+    const r = Object.assign({}, rawRow);
+    const acc = parseFloat(document.getElementById("accountSize").value) || 50000;
+    const riskPct = parseFloat(document.getElementById("riskPct").value) || 0.3;
+    const maxStopAdr = parseFloat(document.getElementById("maxStopAdr").value) || 1.0;
+    const maxStopPct = parseFloat(document.getElementById("maxStopPct").value) || 6.0;
+
+    // Dynamische Stückzahl & Positionswert für das am Handy eingestellte Konto berechnen
+    const entry = r.entry_price || r.price || 0;
+    const stop = r.stop_lod || 0;
+    if (entry > stop && stop > 0) {
+      const riskPerShare = Math.max(entry - stop, 0.01);
+      const riskDollars = acc * (riskPct / 100.0);
+      r.shares = Math.floor(riskDollars / riskPerShare);
+      r.pos_value = Math.round(r.shares * entry);
+      r.pos_pct_account = Math.round((r.pos_value / acc) * 1000) / 10;
+    }
+
+    // Falls im Cloud-Scan ein weiter Stop (z.B. 1.2x ADR) enthalten ist, gegen aktuellen Max-Stop-Filter prüfen
+    if (["BUY_APLUS", "BUY_SETUP_A", "BUY_SETUP_B"].includes(r.category)) {
+      if ((r.stop_adr != null && r.stop_adr > maxStopAdr) || (r.stop_pct != null && r.stop_pct > maxStopPct)) {
+        r.category = "WIDE_STOP";
+        r.badge = "TRIGGER DA – Stop > Max ADR (5m/15m timen!)";
+        r.priority = 75;
+      }
+    }
+    return r;
+  }
+
+  function getActiveRowsForCloud() {
+    const selectedTfs = new Set(getSelectedTimeframes());
+    const minAdr = isNaN(parseFloat(document.getElementById("minAdrPct").value)) ? 5.0 : parseFloat(document.getElementById("minAdrPct").value);
+    const minVol = parseFloat(document.getElementById("minDolVolM").value) || 0;
+    const minMom = parseFloat(document.getElementById("minMom3m6m").value) || 0;
+    const minRs  = parseFloat(document.getElementById("minRs").value) || 0;
+    const incShorts = document.getElementById("includeShorts").checked;
+
+    return allResults
+      .filter(r => {
+        if (IS_CLOUD_PAGES && !selectedTfs.has(r.tf_raw)) return false;
+        if ((r.adr_pct ?? 0) < minAdr) return false;
+        if ((r.dol_vol_m ?? 0) < minVol) return false;
+        if (Math.max(r.perf_3m ?? -999, r.perf_6m ?? -999) < minMom && r.category !== "SHORT_NOW") return false;
+        if ((r.rs_score ?? 0) < minRs && r.category !== "SHORT_NOW") return false;
+        if (!incShorts && r.category === "SHORT_NOW") return false;
+        return true;
+      })
+      .map(recomputeDynamicRow);
+  }
+
+  function refreshCloudCountsAndRender() {
+    saveLocalPrefs();
+    const active = getActiveRowsForCloud();
+    const counts = {
+      buy_now: active.filter(r => ["BUY_APLUS","BUY_SETUP_A","BUY_SETUP_B"].includes(r.category)).length,
+      aplus: active.filter(r => r.category === "BUY_APLUS").length,
+      wide_stop: active.filter(r => r.category === "WIDE_STOP").length,
+      recent_buy: active.filter(r => r.category === "RECENT_BUY").length,
+      pullback_watch: active.filter(r => r.category === "PULLBACK_WATCH").length,
+      shorts: active.filter(r => r.category === "SHORT_NOW").length
+    };
+    if (lastCloudMeta) {
+      updateDashboardHeader(Object.assign({}, lastCloudMeta, { counts }), active.length);
+    }
+    renderTable();
+  }
+
+  async function runScan(isAuto = false) {
+    const btn = document.getElementById("btnScanNow");
+    const statusLine = document.getElementById("scanStatusLine");
+    saveLocalPrefs();
+
+    if (IS_CLOUD_PAGES) {
+      btn.disabled = true;
+      btn.textContent = "⏳ Lade neuesten Cloud-Scan...";
+      try {
+        const resp = await fetch("./latest_scan.json?t=" + Date.now());
+        if (!resp.ok) throw new Error("Cloud-Daten werden gerade erstmalig generiert (bitte in 60 Sek. neu laden)");
+        const data = await resp.json();
+        allResults = data.results || [];
+        lastCloudMeta = data;
+        refreshCloudCountsAndRender();
+
+        let newBuys = 0;
+        getActiveRowsForCloud().forEach(item => {
+          if (["BUY_APLUS","BUY_SETUP_A","BUY_SETUP_B"].includes(item.category)) {
+            const k = `${item.symbol}_${item.timeframe}_${item.bar_time}`;
+            if (!seenAlertKeys.has(k)) {
+              seenAlertKeys.add(k);
+              if (isAuto) newBuys++;
+            }
+          }
+        });
+        if (newBuys > 0) playAlertBeep();
+
+        statusLine.innerHTML = `☁️ Cloud-Stand: <b>${data.ny_time}</b> • Auto-Update alle 15 Min. (PC kann aus bleiben!) • <a href="https://github.com/wirmachenmoneyhavbubu/luk-v71-scanner/actions/workflows/live_scan.yml" target="_blank" style="color:var(--aqua);">Manuellen Sofort-Scan starten ↗</a>`;
+      } catch (err) {
+        statusLine.textContent = "⏳ " + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🔄 NEUESTEN CLOUD-SCAN LADEN";
+      }
+      return;
+    }
+
+    btn.disabled = true;
+    let sec = 0;
+    btn.textContent = "⏳ Scanne US-Markt... (0s)";
+    const tick = setInterval(() => {
+      sec += 1;
+      btn.textContent = `⏳ Scanne US-Markt... (${sec}s / ca. 12s)`;
+    }, 1000);
+    statusLine.textContent = "Scan läuft: Vorfilterung ~2.700 US-Aktien → Multi-Timeframe OHLCV (1D/1H/15m) & True-AVWAP Berechnung...";
+
+    try {
+      const resp = await fetch("/api/scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(collectPayload(false))
+      });
+      if (!resp.ok) {
+        const err = await resp.json();
+        throw new Error(err.detail || "Scan fehlgeschlagen");
+      }
+      const data = await resp.json();
+      allResults = data.results || [];
+      lastCloudMeta = data;
+      updateDashboardHeader(data, allResults.length);
+      renderTable();
+
+      if (data.new_alerts_count > 0) {
+        playAlertBeep();
+      }
+      statusLine.textContent = `Letzter Scan: ${data.timestamp} Uhr (${data.ny_time}) • Dauer: ${data.elapsed_sec}s • ${data.universe_stats.total_liquid_us} liquide US-Aktien → ${data.universe_stats.deep_scanned} High-ADR Leader tiefengeprüft`;
+    } catch (err) {
+      statusLine.textContent = "❌ Fehler beim Scan: " + err.message;
+    } finally {
+      clearInterval(tick);
+      btn.disabled = false;
+      btn.textContent = "⚡ JETZT KOMPLETTEN US-MARKT SCANNEN";
+    }
+  }
+
+  function updateDashboardHeader(data, totalRowsCount) {
+    const m = data.market_regime;
+    document.getElementById("lblBench").textContent = m.bench_sym;
+    document.getElementById("lblIwm").textContent = m.iwm_sym;
+    document.getElementById("lblSec").textContent = m.sec_sym;
+
+    const b9 = m.bench_above_9 ? "9↑" : "9↓";
+    const b21 = m.bench_above_21 ? "21↑" : "21↓";
+    const b50 = m.bench_above_50 ? "50↑" : "50↓";
+    const mktPill = m.mkt_filter_ok
+      ? `<span class="pill pill-green">Longs Freigegeben 🟢</span>`
+      : `<span class="pill pill-red">Marktfilter Blockiert 🔴</span>`;
+    document.getElementById("valBench").innerHTML = `$${m.bench_close} <span class="mono" style="font-size:12.5px; color:var(--muted);">(${b9} ${b21} ${b50})</span> ${mktPill}`;
+
+    const iwmPill = m.iwm_above_50
+      ? `<span class="pill pill-green">${m.iwm_sym} &gt;50 🟢</span>`
+      : `<span class="pill pill-red">${m.iwm_sym} &lt;50 🔴</span>`;
+    const secPill = m.sec_above_50
+      ? `<span class="pill pill-green">${m.sec_sym} &gt;50 🟢</span>`
+      : (m.sec_above_9 ? `<span class="pill pill-amber">${m.sec_sym} &gt;9 🟡</span>` : `<span class="pill pill-red">${m.sec_sym} &lt;50 🔴</span>`);
+    document.getElementById("valBreadthSec").innerHTML = `${iwmPill} ${secPill}`;
+
+    const sessPill = data.market_open
+      ? `<span class="pill pill-green">US-Börse LIVE (RTH) 🟢</span>`
+      : `<span class="pill pill-amber">Vorbörslich / Geschlossen (Letzte RTH-Kerzen)</span>`;
+    document.getElementById("valUniverse").innerHTML = `${sessPill} <span style="font-size:12px; color:var(--muted);">${data.universe_stats.total_liquid_us} Aktien</span>`;
+
+    const c = data.counts;
+    document.getElementById("valSummaryHits").innerHTML = `
+      <span class="pill pill-green">${c.buy_now} Kauf JETZT (${c.aplus} A+)</span>
+      <span class="pill pill-aqua">${c.recent_buy + c.wide_stop} Frisch/Timing</span>
+      <span class="pill pill-amber">${c.pullback_watch} Pullback-Zone</span>
+    `;
+
+    const warn = document.getElementById("mktWarningBanner");
+    if (!m.mkt_filter_ok) {
+      warn.style.display = "block";
+      warn.innerHTML = `⚠️ <b>Hinweis:</b> Dein Benchmark (${m.bench_sym}) liegt aktuell unter den geforderten EMAs – dadurch werden aktive Long-Kaufsignale laut Regelwerk unterdrückt. Stelle oben <b>Marktfilter → "Aus (Nur Einzelaktie)"</b>, falls du trotzdem isolierte Aktien-Setups sehen willst.`;
+    } else {
+      warn.style.display = "none";
+    }
+
+    // Tab-Zähler
+    const baseList = getActiveRowsForCloud();
+    const actionableCnt = baseList.filter(r => ["BUY_APLUS","BUY_SETUP_A","BUY_SETUP_B","WIDE_STOP","RECENT_BUY","PULLBACK_WATCH"].includes(r.category)).length;
+    document.getElementById("cntActionable").textContent = actionableCnt;
+    document.getElementById("cntBuyNow").textContent = c.buy_now;
+    document.getElementById("cntRecentWide").textContent = c.recent_buy + c.wide_stop;
+    document.getElementById("cntPullback").textContent = c.pullback_watch;
+    document.getElementById("cntShorts").textContent = c.shorts;
+    document.getElementById("cntAll").textContent = totalRowsCount ?? baseList.length;
+  }
+
+  function setCategory(cat, el) {
+    activeCategory = cat;
+    document.querySelectorAll(".cat-tab").forEach(t => t.classList.remove("active"));
+    el.classList.add("active");
+    renderTable();
+  }
+
+  function sortBy(field) {
+    if (sortField === field) {
+      sortAsc = !sortAsc;
+    } else {
+      sortField = field;
+      sortAsc = (field === "stop_adr" || field === "symbol");
+    }
+    renderTable();
+  }
+
+  function getFilteredRows() {
+    const q = document.getElementById("searchFilter").value.trim().toUpperCase();
+    const baseRows = getActiveRowsForCloud();
+    return baseRows.filter(r => {
+      if (q && !r.symbol.includes(q) && !(r.sector || "").toUpperCase().includes(q) && !(r.industry || "").toUpperCase().includes(q)) {
+        return false;
+      }
+      if (activeCategory === "ACTIONABLE") {
+        return ["BUY_APLUS","BUY_SETUP_A","BUY_SETUP_B","WIDE_STOP","RECENT_BUY","PULLBACK_WATCH"].includes(r.category);
+      }
+      if (activeCategory === "BUY_NOW") {
+        return ["BUY_APLUS","BUY_SETUP_A","BUY_SETUP_B"].includes(r.category);
+      }
+      if (activeCategory === "RECENT_WIDE") {
+        return ["WIDE_STOP","RECENT_BUY"].includes(r.category);
+      }
+      if (activeCategory === "PULLBACK_WATCH") {
+        return r.category === "PULLBACK_WATCH";
+      }
+      if (activeCategory === "SHORT_NOW") {
+        return r.category === "SHORT_NOW";
+      }
+      return true;
+    }).sort((a, b) => {
+      const va = a[sortField] ?? -999999;
+      const vb = b[sortField] ?? -999999;
+      if (typeof va === "string") return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+      return sortAsc ? (va - vb) : (vb - va);
+    });
+  }
+
+  function badgeHtml(r) {
+    let cls = "pill-gray";
+    if (r.category === "BUY_APLUS") cls = "pill-green";
+    else if (r.category === "BUY_SETUP_A") cls = "pill-teal";
+    else if (r.category === "BUY_SETUP_B") cls = "pill-aqua";
+    else if (r.category === "WIDE_STOP") cls = "pill-amber";
+    else if (r.category === "RECENT_BUY") cls = "pill-aqua";
+    else if (r.category === "PULLBACK_WATCH") cls = "pill-amber";
+    else if (r.category === "SHORT_NOW") cls = "pill-red";
+
+    const confTag = r.is_confirmed ? "" : ` <span style="font-size:10px; opacity:0.8;">(LIVE)</span>`;
+    return `<span class="pill ${cls}">${r.badge}${confTag}</span>`;
+  }
+
+  function tvIntervalParam(tfRaw) {
+    if (tfRaw === "1d") return "D";
+    if (tfRaw === "1h") return "60";
+    if (tfRaw === "15m") return "15";
+    if (tfRaw === "5m") return "5";
+    return "D";
+  }
+
+  function renderTable() {
+    const tbody = document.getElementById("resultsBody");
+    const rows = getFilteredRows();
+
+    if (rows.length === 0) {
+      const emptyHtml = `
+        <div class="empty-state">
+          <h3>Keine Treffer in dieser Kategorie</h3>
+          <p>Wechsle oben auf den Tab "👀 In Pullback-Zone (Watchlist)" oder "📋 Alle gescannten Leader", oder aktiviere weitere Zeitrahmen (1D / 1H / 15m / 5m).</p>
+        </div>`;
+      tbody.innerHTML = `<tr><td colspan="14">${emptyHtml}</td></tr>`;
+      document.getElementById("mobileCardsWrap").innerHTML = `<div class="m-card">${emptyHtml}</div>`;
+      return;
+    }
+
+    tbody.innerHTML = rows.map(r => {
+      const rowCls = r.category === "BUY_APLUS" ? "row-aplus" : (["BUY_SETUP_A","BUY_SETUP_B"].includes(r.category) ? "row-buy" : "");
+      const stopDot = r.stop_adr == null ? "" : (r.stop_adr <= 0.65 ? "🟢" : (r.stop_adr <= 1.0 ? "🟡" : "🔴"));
+      const clstDot = r.cluster_abr == null ? "" : (r.cluster_abr <= 1.8 ? "🟢" : (r.cluster_abr <= 3.0 ? "🟡" : "🔴"));
+      const baseBadge = r.near_prior_base ? `<span class="pill pill-green" style="font-size:10px; padding:1px 6px;">+Prior Base</span>` : "";
+      const conf3Badge = r.confluence_3way ? `<span class="pill pill-teal" style="font-size:10px; padding:1px 6px;">3-Way</span>` : "";
+      const rNow = r.cur_r_mult != null && r.category === "RECENT_BUY" ? ` <span style="color:var(--lime); font-weight:700;">(${r.cur_r_mult >= 0 ? '+' : ''}${r.cur_r_mult}R)</span>` : "";
+
+      const tvUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(r.tv_symbol)}&interval=${tvIntervalParam(r.tf_raw)}`;
+      const btTxt = r.bt_trades > 0
+        ? `<span style="color:${r.bt_net_r > 0 ? 'var(--lime)' : 'var(--muted)'}; font-weight:600;">${r.bt_trades}T | ${r.bt_winrate}% | ${r.bt_net_r >= 0 ? '+' : ''}${r.bt_net_r}R</span>`
+        : `<span style="color:var(--muted);">0 Trades</span>`;
+
+      return `
+        <tr class="${rowCls}">
+          <td><span class="pill pill-gray mono">${r.timeframe}</span></td>
+          <td>
+            <div class="sym-cell">
+              <div class="sym-ticker">${r.symbol} <span style="font-size:11px; color:var(--muted); font-weight:500;">$${r.dol_vol_m ?? '—'}M/T</span></div>
+              <div class="sym-sub" title="${r.sector} • ${r.industry}">${r.industry !== 'N/A' ? r.industry : r.sector}</div>
+            </div>
+          </td>
+          <td>
+            <div class="trade-box">
+              <div>${badgeHtml(r)}${rNow}</div>
+              <span style="font-size:11px; color:var(--muted);">Kerze: ${r.bar_time}</span>
+            </div>
+          </td>
+          <td class="mono">
+            <b>$${r.price?.toFixed(2) ?? '—'}</b>
+            ${r.entry_price && r.entry_price !== r.price ? `<div style="font-size:11px; color:var(--muted);">Trig: $${r.entry_price.toFixed(2)}</div>` : ''}
+          </td>
+          <td class="mono">
+            <div class="trade-box">
+              <span><b>$${r.stop_lod?.toFixed(2) ?? '—'}</b> ${stopDot}</span>
+              <span style="font-size:11px; color:var(--muted);">${r.stop_pct ?? '—'}% | <b>${r.stop_adr ?? '—'}x</b> ADR</span>
+            </div>
+          </td>
+          <td class="mono">
+            <div class="trade-box">
+              <span><b>${r.shares} Stk.</b> ($${(r.pos_value || 0).toLocaleString()})</span>
+              <span style="font-size:11px; color:var(--muted);">${r.pos_pct_account ?? '—'}% vom Konto</span>
+            </div>
+          </td>
+          <td class="mono">
+            <div class="trade-box">
+              <span style="color:var(--teal);">3R: $${r.target_3r?.toFixed(2) ?? '—'}</span>
+              <span style="color:var(--lime);">5R: $${r.target_5r?.toFixed(2) ?? '—'}</span>
+            </div>
+          </td>
+          <td class="mono"><b style="color:${(r.adr_pct || 0) >= 6 ? 'var(--lime)' : 'var(--teal)'}">${r.adr_pct ?? '—'}%</b></td>
+          <td class="mono"><b style="color:${(r.rs_score || 0) >= 80 ? 'var(--lime)' : '#fff'}">${r.rs_score ?? '—'}</b></td>
+          <td class="mono" style="font-size:12px;">
+            +${r.perf_3m ?? '—'}% <span style="color:var(--muted);">|</span> +${r.perf_6m ?? '—'}%
+          </td>
+          <td class="mono">
+            <div class="trade-box">
+              <span>$${r.avwap?.toFixed(2) ?? '—'} (${r.dist_avwap_pct >= 0 ? '+' : ''}${r.dist_avwap_pct ?? '—'}%)</span>
+              <div style="display:flex; gap:4px;">${baseBadge}${conf3Badge}</div>
+            </div>
+          </td>
+          <td class="mono" style="font-size:12px;">
+            <div class="trade-box">
+              <span>${r.cluster_abr ?? '—'}x ABR ${clstDot}</span>
+              <span style="font-size:11px; color:var(--muted);">CR: ${r.closing_range_pct ?? '—'}%</span>
+            </div>
+          </td>
+          <td class="mono" style="font-size:12px;">${btTxt}</td>
+          <td>
+            <a class="tv-link" href="${tvUrl}" target="_blank" rel="noopener">📈 TV Chart ↗</a>
+          </td>
+        </tr>
+      `;
+    }).join("");
+
+    // Smartphone Cards rendern
+    document.getElementById("mobileCardsWrap").innerHTML = rows.map(r => {
+      const rowCls = r.category === "BUY_APLUS" ? "row-aplus" : (["BUY_SETUP_A","BUY_SETUP_B"].includes(r.category) ? "row-buy" : "");
+      const stopDot = r.stop_adr == null ? "" : (r.stop_adr <= 0.65 ? "🟢" : (r.stop_adr <= 1.0 ? "🟡" : "🔴"));
+      const tvUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(r.tv_symbol)}&interval=${tvIntervalParam(r.tf_raw)}`;
+      return `
+        <div class="m-card ${rowCls}">
+          <div class="m-head">
+            <div>
+              <div class="m-sym">
+                ${r.symbol}
+                <span class="pill pill-gray mono">${r.timeframe}</span>
+                <span class="pill pill-teal mono">ADR ${r.adr_pct ?? '—'}%</span>
+                <span class="pill pill-gray mono">RS ${r.rs_score ?? '—'}</span>
+              </div>
+              <div style="font-size:11.5px; color:var(--muted); margin-top:2px;">${r.industry !== 'N/A' ? r.industry : r.sector} • $${r.dol_vol_m ?? '—'}M/T</div>
+            </div>
+          </div>
+          <div>${badgeHtml(r)}</div>
+          <div class="m-grid mono">
+            <div class="m-kv">
+              <span>Kurs / Entry</span>
+              <b>$${r.price?.toFixed(2) ?? '—'}</b>
+            </div>
+            <div class="m-kv">
+              <span>LoD-Stop (% | ADR)</span>
+              <b>$${r.stop_lod?.toFixed(2) ?? '—'} ${stopDot}</b>
+              <div style="font-size:11px; color:var(--muted);">${r.stop_pct ?? '—'}% (${r.stop_adr ?? '—'}x ADR)</div>
+            </div>
+            <div class="m-kv">
+              <span>Pos-Größe (${document.getElementById("riskPct").value}% Risk)</span>
+              <b>${r.shares} Stk. ($${(r.pos_value || 0).toLocaleString()})</b>
+              <div style="font-size:11px; color:var(--muted);">${r.pos_pct_account ?? '—'}% vom Konto</div>
+            </div>
+            <div class="m-kv">
+              <span>Ziele (3R / 5R)</span>
+              <b style="color:var(--lime);">$${r.target_3r?.toFixed(2) ?? '—'} / $${r.target_5r?.toFixed(2) ?? '—'}</b>
+              <div style="font-size:11px; color:var(--muted);">AVWAP: $${r.avwap?.toFixed(2) ?? '—'}</div>
+            </div>
+          </div>
+          <div class="m-foot">
+            <a class="tv-link m-tv-btn" href="${tvUrl}" target="_blank" rel="noopener">📈 In TradingView öffnen ↗</a>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function exportTradingViewWatchlist() {
+    const rows = getFilteredRows();
+    if (!rows.length) {
+      alert("Keine Aktien in der aktuellen Ansicht zum Exportieren.");
+      return;
+    }
+    const uniqueSymbols = [...new Set(rows.map(r => r.tv_symbol || r.symbol))];
+    const blob = new Blob([uniqueSymbols.join(",\n")], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `Luk_v71_Watchlist_${new Date().toISOString().slice(0,10)}.txt`;
+    a.click();
+  }
+
+  async function openPineModal() {
+    document.getElementById("pineModal").classList.add("open");
+    const box = document.getElementById("pineCodeBox");
+    if (box.textContent === "Lade Code...") {
+      const url = IS_CLOUD_PAGES ? "./luk_v71_pine_screener.pine" : "/api/pine-screener";
+      const resp = await fetch(url);
+      box.textContent = await resp.text();
+    }
+  }
+
+  function closePineModal() {
+    document.getElementById("pineModal").classList.remove("open");
+  }
+
+  async function copyPineCode() {
+    const code = document.getElementById("pineCodeBox").textContent;
+    await navigator.clipboard.writeText(code);
+    const el = document.getElementById("copyConfirm");
+    el.textContent = "✅ In die Zwischenablage kopiert!";
+    setTimeout(() => { el.textContent = ""; }, 3000);
+  }
+
+  async function testWebhook() {
+    const resp = await fetch("/api/test-webhook", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        discord_webhook: document.getElementById("discordWebhook").value,
+        telegram_bot_token: document.getElementById("tgBotToken").value,
+        telegram_chat_id: document.getElementById("tgChatId").value
+      })
+    });
+    const d = await resp.json();
+    alert(d.ok ? "✅ Test-Push erfolgreich gesendet!" : "⚠️ Kein Webhook konfiguriert oder URL/Token ungültig.");
+  }
+
+  document.getElementById("autoScanToggle").addEventListener("change", (e) => {
+    if (autoTimer) {
+      clearInterval(autoTimer);
+      autoTimer = null;
+    }
+    if (e.target.checked) {
+      const mins = Math.max(1, parseFloat(document.getElementById("autoIntervalMin").value) || 3);
+      autoTimer = setInterval(() => runScan(true), mins * 60 * 1000);
+    }
+  });
+
+  // Live-Neuberechnung bei Änderung von Konto, Risiko oder Min. ADR% direkt am Handy!
+  ["accountSize", "riskPct", "minAdrPct", "maxStopAdr", "minDolVolM", "minMom3m6m", "minRs", "includeShorts"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener("change", () => {
+        if (allResults.length) refreshCloudCountsAndRender();
+      });
+    }
+  });
+
+  // Gespeicherte Einstellungen laden und sofort ersten Scan starten
+  (async function init() {
+    try {
+      const lp = JSON.parse(localStorage.getItem("luk_prefs") || "{}");
+      if (lp.account_size) document.getElementById("accountSize").value = lp.account_size;
+      if (lp.risk_pct) document.getElementById("riskPct").value = lp.risk_pct;
+      if (lp.min_adr_pct) document.getElementById("minAdrPct").value = lp.min_adr_pct;
+      if (lp.max_stop_adr) document.getElementById("maxStopAdr").value = lp.max_stop_adr;
+
+      if (!IS_CLOUD_PAGES) {
+        const r = await fetch("/api/settings");
+        const s = await r.json();
+        if (s && s.account_size) {
+          document.getElementById("accountSize").value = s.account_size;
+          document.getElementById("riskPct").value = s.risk_pct ?? 0.3;
+          document.getElementById("minAdrPct").value = s.min_adr_pct ?? 5.0;
+          document.getElementById("maxStopAdr").value = s.max_stop_adr ?? 1.0;
+          if (s.max_stop_pct) document.getElementById("maxStopPct").value = s.max_stop_pct;
+          if (s.discord_webhook) document.getElementById("discordWebhook").value = s.discord_webhook;
+          if (s.telegram_bot_token) document.getElementById("tgBotToken").value = s.telegram_bot_token;
+          if (s.telegram_chat_id) document.getElementById("tgChatId").value = s.telegram_chat_id;
+        }
+      } else {
+        document.getElementById("btnScanNow").textContent = "🔄 NEUESTEN CLOUD-SCAN LADEN";
+      }
+    } catch (e) {}
+    runScan(false);
+  })();
+</script>
+</body>
+</html>

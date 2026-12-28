@@ -1,0 +1,406 @@
+//@version=5
+indicator("Luk v7.1 – PINE SCREENER EDITION (1D / 1H / 15m / 5m)", overlay=false, max_bars_back=1000)
+
+// ============================================================================
+// ANLEITUNG FÜR DEN TRADINGVIEW PINE SCREENER:
+// 1. Dieses Script in TradingView unter "Pine Editor" einfügen -> "Speichern" -> zum Chart hinzufügen (oder nur speichern).
+// 2. Öffne in TradingView: Produkte -> Screener -> Pine Screener.
+// 3. Wähle deine Watchlist (oder Index wie NASDAQ 100 / S&P 500 / Russell 2000), Zeitrahmen (1D, 1H, 15m, 5m)
+//    und als Indikator: "Luk v7.1 – PINE SCREENER EDITION".
+// 4. Filter auf Spalte "1. Signal-Code":
+//      >= 2   --> Alle aktiven KAUF-Signale JETZT (4 = A+, 3 = Setup A Reclaim, 2 = Setup B Bounce)
+//      >= 1   --> Alle KAUF-Signale + Top-Leader in der Pullback-Zone (1 = Bereit für 5m/15m Einstieg!)
+//      == 4   --> Nur perfekte A+ Setups
+//      == -1  --> Nur Pullback-Shorts
+// ============================================================================
+
+// === EINSTELLUNGEN ===
+benchSym     = input.symbol("NASDAQ:QQQ", "Markt-Benchmark (Konfluenz & RS)", group="Symbole")
+breadthSym   = input.symbol("AMEX:IWM",   "Marktbreite-ETF", group="Symbole")
+sectorSym    = input.symbol("NASDAQ:SOXX","Sektor-ETF", group="Symbole")
+
+riskPct      = input.float(0.3, "Risiko pro Trade (%)", minval=0.05, maxval=5.0, step=0.05, group="Risiko & Stop")
+maxStopAdr   = input.float(1.0, "Max. LoD-Stop-Breite in x Tages-ADR", minval=0.2, maxval=3.0, step=0.1, group="Risiko & Stop")
+maxStopPct   = input.float(5.0, "Max. absoluter LoD-Stop (%)", minval=1.0, maxval=15.0, step=0.5, group="Risiko & Stop")
+
+avwapMode      = input.string("Auto (Daily-Major auf Intraday, sonst Chart)", "AVWAP-Anker-Modus", options=["Auto (Daily-Major auf Intraday, sonst Chart)", "Immer Chart-Timeframe"], group="MTF & Struktur")
+intraTrendMode = input.string("Tages-Leading + Intraday-Pullback (Luk MTF)", "Trendfilter Intraday", options=["Tages-Leading + Intraday-Pullback (Luk MTF)", "Tages-Leading + Chart > 50 EMA", "Nur Chart-Timeframe (>50 & >150)"], group="MTF & Struktur")
+dSwingL    = input.int(10, "1D Major-Hoch: Links", minval=3, maxval=40, group="MTF & Struktur")
+dSwingR    = input.int(2,  "1D Major-Hoch: Rechts", minval=1, maxval=10, group="MTF & Struktur")
+dMinBars   = input.int(3,  "1D: Min. Kerzen Pullback", minval=1, maxval=25, group="MTF & Struktur")
+keepMajor  = input.bool(true, "Major-Anker schützen", group="MTF & Struktur")
+hSwingL    = input.int(12, "1H+: Swing-High Links", minval=3, maxval=50, group="MTF & Struktur")
+hSwingR    = input.int(2,  "1H+: Swing-High Rechts", minval=1, maxval=10, group="MTF & Struktur")
+hMinBars   = input.int(4,  "1H+: Min. Kerzen nach Hoch", minval=1, maxval=30, group="MTF & Struktur")
+mSwingL    = input.int(16, "5m/15m: Micro-Swing Links", minval=3, maxval=80, group="MTF & Struktur")
+mSwingR    = input.int(2,  "5m/15m: Micro-Swing Rechts", minval=1, maxval=15, group="MTF & Struktur")
+mMinBars   = input.int(5,  "5m/15m: Min. Kerzen nach Hoch", minval=1, maxval=40, group="MTF & Struktur")
+confTolAdr = input.float(0.6, "Toleranz Support / EMA-Touch (x ADR)", minval=0.1, maxval=2.0, step=0.1, group="MTF & Struktur")
+
+enable21Bounce   = input.bool(true,  "Setup B (21/50-EMA Bounce) aktiv", group="Signale")
+onlyConfirmed    = input.bool(false, "Nur bestätigte Schlusskerzen (Für Live-Scan AUS lassen!)", group="Signale")
+useAvwapBreak    = input.bool(true,  "Setup A: EMA 9 UND Swing-AVWAP Reclaim", group="Signale")
+requireVwapIntra = input.bool(true,  "Intraday: Kurs über Session-VWAP", group="Signale")
+requirePrevHigh  = input.bool(true,  "Intraday: Bruch über Vorkerzen-Hoch", group="Signale")
+onePerCycle      = input.bool(true,  "Nur 1 Kauf-Signal pro Pullback-Zyklus", group="Signale")
+minDolVolM       = input.float(100.0,"Min. Ø Tages-Dollar-Volumen (Mio. $)", minval=0.0, step=25.0, group="Signale")
+minAdrPct        = input.float(5.0,  "Min. Tages-ADR% (20T) (High-ADR Mover!)", minval=0.0, maxval=25.0, step=0.5, group="Signale")
+minMom3m6m       = input.float(25.0, "Min. Vorab-Momentum 3M oder 6M (%)", minval=0.0, maxval=300.0, step=5.0, group="Signale")
+minCrPct         = input.float(55.0, "Min. Closing Range (%)", minval=0.0, maxval=95.0, step=5.0, group="Signale")
+maxClusterAbr    = input.float(3.0,  "Max. EMA-Cluster-Spreizung (x ABR)", minval=0.5, maxval=12.0, step=0.1, group="Signale")
+maxExt9Abr       = input.float(1.5,  "Max. Extension über EMA 9 (x ABR)", minval=0.2, maxval=6.0, step=0.1, group="Signale")
+useAntiPara      = input.bool(true,  "Parabolik-Schutz (1J-Perf. deckeln)", group="Signale")
+max1yPerf        = input.float(500.0,"Max. 1J-Performance (%)", minval=50.0, maxval=5000.0, step=50.0, group="Signale")
+useRsFilter      = input.bool(true,  "RS-Filter aktiv", group="Signale")
+minRs            = input.float(60.0, "Min. RS-Score (1–99)", minval=1.0, maxval=99.0, step=1.0, group="Signale")
+mktMode          = input.string("Flexibel (QQQ > 50 oder > 9)", "Marktfilter", options=["Flexibel (QQQ > 50 oder > 9)", "Strikt (QQQ > 50)", "Aus (nur Aktie)"], group="Signale")
+useSecFilter     = input.bool(false, "Sektor-ETF-Filter aktiv", group="Signale")
+useIwmFilter     = input.bool(false, "IWM-Breiten-Filter aktiv", group="Signale")
+cooldownBars     = input.int(10,     "Cooldown Kerzen", minval=0, maxval=100, group="Signale")
+touchTolPct      = input.float(0.5,  "Touch-Toleranz für Shorts (%)", minval=0.0, maxval=3.0, step=0.1, group="Signale")
+
+firstValid(float a, float b) => not na(a) ? a : b
+
+calcDailyAll(int swL, int swR, bool protectMajor) =>
+    float e9     = ta.ema(close, 9)
+    float e21    = ta.ema(close, 21)
+    float e50    = ta.ema(close, 50)
+    float e150   = ta.ema(close, 150)
+    float rng    = low > 0 ? (high / low - 1.0) * 100.0 : na
+    float adr20  = ta.sma(rng, 20)
+    float aDol50 = ta.sma(volume * close, 50)
+    bool  e21Up  = not na(e21[5]) and e21 >= e21[5]
+    bool  e50Up  = not na(e50[5]) and e50 >= e50[5]
+    bool  e50Dn  = not na(e50[5]) and e50 <= e50[5]
+
+    float p3m = (not na(close[63])  and close[63]  > 0) ? (close / close[63]  - 1.0) * 100.0 : na
+    float p6m = (not na(close[126]) and close[126] > 0) ? (close / close[126] - 1.0) * 100.0 : na
+    float p1y = (not na(close[252]) and close[252] > 0) ? (close / close[252] - 1.0) * 100.0 : na
+    float rs  = (not na(close[252]) and close[252] > 0 and close[63] > 0 and close[126] > 0 and close[189] > 0) ? (0.4 * (close / close[63] - 1.0) + 0.2 * (close / close[126] - 1.0) + 0.2 * (close / close[189] - 1.0) + 0.2 * (close / close[252] - 1.0)) : na
+
+    float ph = ta.pivothigh(high, swL, swR)
+    var float dSumPV     = na
+    var float dSumV      = na
+    var float majorHigh  = na
+    var float priorBaseH = na
+    var int   dPeakBar   = na
+    var bool  dDip9      = false
+    var bool  dDipAv     = false
+
+    if not na(ph)
+        bool acceptNew = not protectMajor or na(majorHigh) or ph >= majorHigh * 0.97 or close > majorHigh
+        if acceptNew
+            if not na(majorHigh) and ph > majorHigh
+                priorBaseH := majorHigh
+            else if na(priorBaseH)
+                priorBaseH := ph
+            majorHigh := ph
+            dPeakBar  := bar_index - swR
+            dDip9     := false
+            dDipAv    := false
+            float sPV  = nz(hlc3[swR] * volume[swR])
+            float sV   = nz(volume[swR])
+            for k = 1 to swR
+                int idx = swR - k
+                if not na(e9[idx]) and low[idx] < e9[idx]
+                    dDip9 := true
+                sPV += nz(hlc3[idx] * volume[idx])
+                sV  += nz(volume[idx])
+                float tAv = sV > 0 ? sPV / sV : na
+                if not na(tAv) and low[idx] < tAv
+                    dDipAv := true
+            dSumPV := sPV
+            dSumV  := sV
+        else if not na(dSumPV)
+            dSumPV += nz(hlc3 * volume)
+            dSumV  += nz(volume)
+    else if not na(dSumPV)
+        dSumPV += nz(hlc3 * volume)
+        dSumV  += nz(volume)
+
+    float dAvwap = (not na(dSumV) and dSumV > 0) ? dSumPV / dSumV : na
+    if not na(e9) and low < e9
+        dDip9 := true
+    if not na(dAvwap) and low < dAvwap
+        dDipAv := true
+    int dBarsSincePeak = not na(dPeakBar) ? bar_index - dPeakBar : na
+
+    float pl = ta.pivotlow(low, swL, swR)
+    var float sSumPV = na
+    var float sSumV  = na
+    if not na(pl)
+        float lPV = nz(hlc3[swR] * volume[swR])
+        float lV  = nz(volume[swR])
+        for k = 1 to swR
+            int idx = swR - k
+            lPV += nz(hlc3[idx] * volume[idx])
+            lV  += nz(volume[idx])
+        sSumPV := lPV
+        sSumV  := lV
+    else if not na(sSumPV)
+        sSumPV += nz(hlc3 * volume)
+        sSumV  += nz(volume)
+    float dShortAvwap = (not na(sSumV) and sSumV > 0) ? sSumPV / sSumV : na
+
+    [close, e9, e21, e50, e150, adr20, aDol50, p3m, p6m, p1y, rs, e21Up, e50Up, e50Dn, dAvwap, dShortAvwap, priorBaseH, dBarsSincePeak, dDip9, dDipAv]
+
+calcHtfAll(int swL, int swR, bool protectMajor) =>
+    [c, e9, e21, e50, e150, adr20, ad50, p3m, p6m, p1y, rs, e21Up, e50Up, e50Dn, dAv, dSAv, pBH, dBSP, dD9, dDAv] = calcDailyAll(swL, swR, protectMajor)
+    [c[1], e9[1], e21[1], e50[1], e150[1], adr20[1], ad50[1], p3m[1], p6m[1], p1y[1], rs[1], e21Up[1], e50Up[1], e50Dn[1], dAv[1], dSAv[1], pBH[1], dBSP[1], dD9[1], dDAv[1]]
+
+calcIdxBoth() =>
+    float e9  = ta.ema(close, 9)
+    float e50 = ta.ema(close, 50)
+    float rs  = (not na(close[252]) and close[252] > 0 and close[63] > 0 and close[126] > 0 and close[189] > 0) ? (0.4 * (close / close[63] - 1.0) + 0.2 * (close / close[126] - 1.0) + 0.2 * (close / close[189] - 1.0) + 0.2 * (close / close[252] - 1.0)) : na
+    [close, e9, e50, rs, close[1], e9[1], e50[1], rs[1]]
+
+bool isDailyTf  = timeframe.isdaily
+bool isHourlyTf = timeframe.isintraday and timeframe.multiplier >= 60
+int  effLeft    = isDailyTf ? dSwingL  : (isHourlyTf ? hSwingL  : mSwingL)
+int  effRight   = isDailyTf ? dSwingR  : (isHourlyTf ? hSwingR  : mSwingR)
+int  effMinBars = isDailyTf ? dMinBars : (isHourlyTf ? hMinBars : mMinBars)
+
+// Nur 5 request.security Calls insgesamt (extrem schnell im Pine Screener!)
+[dClose, dE9, dE21, dE50, dE150, adrPct, avgDolVol50, perf3m, perf6m, perf1y, rsStock, dE21Up, dE50Up, dE50Dn, dAvwapLive, dShortAvwapLive, dPriorBaseLive, dBarsPeakLive, dDip9Live, dDipAvLive] = request.security(syminfo.tickerid, "D", calcDailyAll(dSwingL, dSwingR, keepMajor), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[htfClose, htfE9, htfE21, htfE50, htfE150, htfAdr, htfDolVol, htfP3m, htfP6m, htfP1y, htfRsSt, htfE21Up, htfE50Up, htfE50Dn, htfDAvwap, htfDShortAvwap, htfPriorBase, htfBarsPeak, htfDip9, htfDipAv] = request.security(syminfo.tickerid, "D", calcHtfAll(dSwingL, dSwingR, keepMajor), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[wClose, wEma21] = request.security(syminfo.tickerid, "W", [close, ta.ema(close, 21)], lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+
+[bClose, bE9, bE50, rsBenchVal, hbClose, hbE9, hbE50, hbRs] = request.security(benchSym,   "D", calcIdxBoth(), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[iwmClose, iwmE50, hiClose, hiE50]                          = request.security(breadthSym, "D", [close, ta.ema(close, 50), close[1], ta.ema(close, 50)[1]], lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[sClose, sE9, sE50, rsSecVal, hsClose, hsE9, hsE50, hsRs]   = request.security(sectorSym,  "D", calcIdxBoth(), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+
+float sigEma9   = ta.ema(close, 9)
+float sigEma21  = ta.ema(close, 21)
+float sigEma50  = ta.ema(close, 50)
+float sigEma150 = ta.ema(close, 150)
+bool  sigE50Up  = not na(sigEma50[5]) and sigEma50 >= sigEma50[5]
+bool  sigE50Dn  = not na(sigEma50[5]) and sigEma50 <= sigEma50[5]
+float sigBarRng = low > 0 ? (high / low - 1.0) * 100.0 : na
+float sigAbr    = ta.sma(sigBarRng, 20)
+float sigCrPct  = high > low ? (close - low) / (high - low) * 100.0 : na
+bool  sigUPrevL = not na(low[1])  and low < low[1]   and close > low[1]
+bool  sigRPrevH = not na(high[1]) and high > high[1] and close < high[1]
+bool  sigBPrevH = not na(high[1]) and close > high[1]
+bool  sigGapDn  = not na(close[1]) and close[1] > 0 and open <= close[1] * 0.999
+float ivwap     = ta.vwap(hlc3)
+
+var float intraDayLow = na
+var bool  flushedVwap = false
+bool newDaySession = timeframe.change("D")
+if timeframe.isintraday
+    if newDaySession or na(intraDayLow)
+        intraDayLow := low
+        flushedVwap := not na(ivwap) and low < ivwap
+    else
+        intraDayLow := math.min(intraDayLow, low)
+        if not na(ivwap) and low < ivwap
+            flushedVwap := true
+
+float activeLoD = timeframe.isintraday ? intraDayLow : low
+
+bool  confirmOk = not onlyConfirmed or barstate.isconfirmed
+float ph        = ta.pivothigh(high, effLeft, effRight)
+
+var float chartSumPV    = na
+var float chartSumV     = na
+var float chartMajorH   = na
+var int   chartPeakB    = na
+var bool  chartDip9     = false
+var bool  chartDipAvwap = false
+
+bool acceptChartPivot = not na(ph) and confirmOk and (not keepMajor or na(chartMajorH) or ph >= chartMajorH * 0.985 or close > chartMajorH)
+if acceptChartPivot
+    float sPV = nz(hlc3[effRight] * volume[effRight])
+    float sV  = nz(volume[effRight])
+    chartMajorH   := ph
+    chartPeakB    := bar_index - effRight
+    chartDip9     := false
+    chartDipAvwap := false
+    for k = 1 to effRight
+        int i = effRight - k
+        if not na(sigEma9[i]) and low[i] < sigEma9[i]
+            chartDip9 := true
+        sPV += nz(hlc3[i] * volume[i])
+        sV  += nz(volume[i])
+        float tmpAv = sV > 0 ? sPV / sV : na
+        if not na(tmpAv) and low[i] < tmpAv
+            chartDipAvwap := true
+    chartSumPV := sPV
+    chartSumV  := sV
+else if not na(chartSumPV)
+    chartSumPV += nz(hlc3 * volume)
+    chartSumV  += nz(volume)
+
+float chartSwingAvwap = (not na(chartSumV) and chartSumV > 0) ? chartSumPV / chartSumV : na
+if not acceptChartPivot
+    if not na(sigEma9) and low < sigEma9
+        chartDip9 := true
+    if not na(chartSwingAvwap) and low < chartSwingAvwap
+        chartDipAvwap := true
+
+bool  useDailyAnchorOnIntra = timeframe.isintraday and avwapMode == "Auto (Daily-Major auf Intraday, sonst Chart)"
+float activeAvwap      = isDailyTf ? dAvwapLive      : (useDailyAnchorOnIntra ? firstValid(htfDAvwap, chartSwingAvwap) : chartSwingAvwap)
+float activeShortAvwap = isDailyTf ? dShortAvwapLive : firstValid(htfDShortAvwap, dShortAvwapLive)
+float activePriorBase  = isDailyTf ? dPriorBaseLive  : firstValid(htfPriorBase, dPriorBaseLive)
+
+var bool avwapCycleUsed = false
+if acceptChartPivot or (isDailyTf and not na(dBarsPeakLive) and dBarsPeakLive == dSwingR)
+    avwapCycleUsed := false
+if timeframe.isintraday and useDailyAnchorOnIntra and not na(htfBarsPeak) and htfBarsPeak <= dSwingR + 1 and newDaySession
+    avwapCycleUsed := false
+
+float fClose   = isDailyTf ? dClose      : htfClose
+float fE9      = isDailyTf ? dE9         : htfE9
+float fE21     = isDailyTf ? dE21        : htfE21
+float fE50     = isDailyTf ? dE50        : htfE50
+float fE150    = isDailyTf ? dE150       : htfE150
+float fAdr     = isDailyTf ? adrPct      : firstValid(htfAdr, adrPct)
+float fDolVol  = isDailyTf ? avgDolVol50 : htfDolVol
+float fP3m     = isDailyTf ? perf3m      : htfP3m
+float fP6m     = isDailyTf ? perf6m      : htfP6m
+float fP1y     = isDailyTf ? perf1y      : htfP1y
+float fRsSt    = isDailyTf ? rsStock     : htfRsSt
+bool  fE21Up   = isDailyTf ? dE21Up      : htfE21Up
+bool  fE50Up   = isDailyTf ? dE50Up      : htfE50Up
+bool  fE50Dn   = isDailyTf ? dE50Dn      : htfE50Dn
+
+float fbClose  = isDailyTf ? bClose      : hbClose
+float fbE9     = isDailyTf ? bE9         : hbE9
+float fbE50    = isDailyTf ? bE50        : hbE50
+float fRsBench = isDailyTf ? rsBenchVal  : hbRs
+float fiClose  = isDailyTf ? iwmClose    : hiClose
+float fiE50    = isDailyTf ? iwmE50      : hiE50
+float fsClose  = isDailyTf ? sClose      : hsClose
+float fsE9     = isDailyTf ? sE9         : hsE9
+float fsE50    = isDailyTf ? sE50        : hsE50
+
+float sigRsApprox = (not na(fRsSt) and not na(fRsBench)) ? math.max(1.0, math.min(99.0, 50.0 + (fRsSt - fRsBench) * 50.0)) : na
+float distAvwap   = (not na(activeAvwap) and activeAvwap > 0) ? (close / activeAvwap - 1.0) * 100.0 : na
+
+float sigEmaMax  = math.max(sigEma9, math.max(sigEma21, sigEma50))
+float sigEmaMin  = math.min(sigEma9, math.min(sigEma21, sigEma50))
+float sigClstPct = (close > 0 and not na(sigEmaMax) and not na(sigEmaMin)) ? (sigEmaMax - sigEmaMin) / close * 100.0 : na
+float sigClstAbr = (not na(sigAbr) and sigAbr > 0 and not na(sigClstPct)) ? sigClstPct / sigAbr : na
+float sigDist9   = (not na(sigEma9) and sigEma9 > 0) ? (close / sigEma9 - 1.0) * 100.0 : na
+float sigExt9Abr = (not na(sigAbr) and sigAbr > 0 and not na(sigDist9)) ? sigDist9 / sigAbr : na
+
+float stopLodPct = (close > activeLoD and close > 0) ? (close - activeLoD) / close * 100.0 : na
+float stopInAdr  = (not na(stopLodPct) and not na(fAdr) and fAdr > 0) ? stopLodPct / fAdr : na
+float maxPosPct  = (not na(stopLodPct) and stopLodPct > 0.1) ? (riskPct / stopLodPct) * 100.0 : na
+
+float tolPct        = nz(fAdr, 3.0) * confTolAdr
+bool  nearPriorBase = not na(activePriorBase) and activePriorBase > 0 and math.abs(activeLoD - activePriorBase) / activePriorBase * 100.0 <= tolPct
+bool  weeklyOk      = na(wEma21) or wClose >= wEma21 * 0.98
+
+bool fLeading   = not na(fE50) and not na(fE150) and fClose > fE50 and fClose > fE150
+bool fLagging   = not na(fE50) and not na(fE150) and fClose < fE50 and fClose < fE150
+bool sigLeading = not na(sigEma50) and not na(sigEma150) and close > sigEma50 and close > sigEma150
+bool sigLagging = not na(sigEma50) and not na(sigEma150) and close < sigEma50 and close < sigEma150
+
+bool htfInPullbackZone = isDailyTf ? true : (
+     (not na(fE9)  and activeLoD <= fE9  * (1.0 + tolPct * 0.005)) or
+     (not na(fE21) and activeLoD <= fE21 * (1.0 + tolPct * 0.005)) or
+     (not na(activeAvwap) and activeLoD <= activeAvwap * (1.0 + tolPct * 0.005)))
+
+bool longTrendOk = isDailyTf ? (fLeading and fE50Up and weeklyOk) : (
+     intraTrendMode == "Tages-Leading + Intraday-Pullback (Luk MTF)" ? (fLeading and fE50Up and weeklyOk and htfInPullbackZone) :
+     intraTrendMode == "Tages-Leading + Chart > 50 EMA" ? (fLeading and fE50Up and close > sigEma50) :
+     (sigLeading and sigE50Up))
+
+bool shortTrendOk = isDailyTf ? (fLagging and fE50Dn) : (intraTrendMode == "Nur Chart-Timeframe (>50 & >150)" ? (sigLagging and sigE50Dn) : (fLagging and fE50Dn))
+bool momLeaderOk  = minMom3m6m <= 0.0 or ((not na(fP3m) and fP3m >= minMom3m6m) or (not na(fP6m) and fP6m >= minMom3m6m))
+bool liqOk        = minDolVolM <= 0.0 or (not na(fDolVol) and fDolVol >= minDolVolM * 1e6)
+bool adrOk        = minAdrPct  <= 0.0 or (not na(fAdr)    and fAdr    >= minAdrPct)
+
+bool dipped9Eff  = isDailyTf ? dDip9Live : (useDailyAnchorOnIntra ? (htfDip9 or chartDip9 or (not na(fE9) and activeLoD < fE9)) : chartDip9)
+bool dippedAvEff = isDailyTf ? dDipAvLive: (useDailyAnchorOnIntra ? (htfDipAv or chartDipAvwap or (not na(activeAvwap) and activeLoD < activeAvwap)) : chartDipAvwap)
+bool pastMinBars = isDailyTf ? (not na(dBarsPeakLive) and dBarsPeakLive >= dMinBars) : (useDailyAnchorOnIntra ? (not na(htfBarsPeak) and htfBarsPeak >= dMinBars) : (not na(chartPeakB) and (bar_index - chartPeakB >= effMinBars)))
+
+bool aboveEma9   = not na(sigEma9) and close > sigEma9 and (not useDailyAnchorOnIntra or na(fE9) or close > fE9)
+bool aboveAvwap  = not na(activeAvwap) and close > activeAvwap
+bool prevAbove9  = not na(sigEma9[1]) and close[1] > sigEma9[1] and (not useDailyAnchorOnIntra or na(fE9) or close[1] > fE9)
+bool prevAboveAv = not na(activeAvwap[1]) and close[1] > activeAvwap[1]
+
+bool setupAReclaim = useAvwapBreak ? (aboveEma9 and aboveAvwap and not (prevAbove9 and prevAboveAv) and dipped9Eff and dippedAvEff and pastMinBars) : (aboveEma9 and not prevAbove9 and dipped9Eff)
+
+float refE21 = isDailyTf ? sigEma21 : firstValid(fE21, sigEma21)
+float refE50 = isDailyTf ? sigEma50 : firstValid(fE50, sigEma50)
+bool  ref21Up= isDailyTf ? dE21Up   : fE21Up
+
+bool test21 = not na(refE21) and ref21Up and activeLoD <= refE21 * (1.0 + tolPct * 0.003) and close > refE21
+bool test50 = not na(refE50) and fE50Up  and activeLoD <= refE50 * (1.0 + tolPct * 0.003) and close > refE50
+bool shakeoutReversal  = sigUPrevL or sigGapDn or (timeframe.isintraday and flushedVwap and close > ivwap)
+bool intraMicroTrigger = not timeframe.isintraday or (close > sigEma9 and (not requirePrevHigh or sigBPrevH))
+bool setupBBounce      = enable21Bounce and (test21 or test50) and shakeoutReversal and intraMicroTrigger and pastMinBars and not (close[1] > refE21 and low[1] > refE21 * (1.0 + tolPct * 0.003) and not test21)
+
+bool triggerLong = setupAReclaim or setupBBounce
+bool vwapIntraOk = not timeframe.isintraday or not requireVwapIntra or (not na(ivwap) and close > ivwap)
+bool prevHighOk  = not timeframe.isintraday or not requirePrevHigh  or sigBPrevH
+bool reactLong   = not na(sigCrPct) and sigCrPct >= minCrPct and (close > open or sigUPrevL) and vwapIntraOk and (isDailyTf or prevHighOk)
+
+bool tightStopOk = not na(stopLodPct) and stopLodPct <= maxStopPct and (na(stopInAdr) or stopInAdr <= maxStopAdr)
+bool clusterOk   = not na(sigClstAbr) and sigClstAbr <= maxClusterAbr
+bool notExt9     = not na(sigExt9Abr) and sigExt9Abr <= maxExt9Abr
+bool antiParaOk  = not useAntiPara or (not na(fP1y) and fP1y <= max1yPerf)
+bool rsOk        = not useRsFilter or (not na(sigRsApprox) and sigRsApprox >= minRs)
+
+bool mktLongOk = mktMode == "Aus (nur Aktie)" ? true : (mktMode == "Strikt (QQQ > 50)" ? (not na(fbE50) and fbClose > fbE50) : (not na(fbE50) and not na(fbE9) and (fbClose > fbE50 or fbClose > fbE9)))
+bool secLongOk = not useSecFilter or (not na(fsE50) and not na(fsE9) and (fsClose > fsE50 or fsClose > fsE9))
+bool iwmLongOk = not useIwmFilter or (not na(fiE50) and fiClose >= fiE50)
+
+bool rawLongNoStop = longTrendOk and momLeaderOk and liqOk and adrOk and triggerLong and reactLong and clusterOk and notExt9 and antiParaOk and rsOk and mktLongOk and secLongOk and iwmLongOk
+bool rawLong       = rawLongNoStop and tightStopOk
+
+bool tightStopAPlus = not na(stopInAdr) and stopInAdr <= 0.65
+bool confluence3Way = nearPriorBase or (setupAReclaim and (test21 or test50)) or (not na(sigClstAbr) and sigClstAbr <= 1.8)
+bool aPlusBonus     = confluence3Way and (shakeoutReversal or tightStopAPlus) and (not na(fbE50) and fbClose > fbE50)
+
+float tolFactor   = touchTolPct / 100.0
+bool bounce9      = not na(sigEma9)  and high >= sigEma9  * (1.0 - tolFactor) and close <= sigEma9
+bool bounce21     = not na(sigEma21) and high >= sigEma21 * (1.0 - tolFactor) and close <= sigEma21
+bool bounce50     = not na(sigEma50) and high >= sigEma50 * (1.0 - tolFactor) and close <= sigEma50
+bool bounceSAvwap = not na(activeShortAvwap) and high >= activeShortAvwap * (1.0 - tolFactor) and close <= activeShortAvwap
+bool reactShort   = not na(sigCrPct) and sigCrPct <= (100.0 - minCrPct) and (close <= open or sigRPrevH)
+bool mktShortOk   = mktMode == "Aus (nur Aktie)" ? true : (not na(fbE50) and not na(fbE9) and (fbClose < fbE50 or fbClose < fbE9))
+bool rawShort     = shortTrendOk and liqOk and adrOk and (bounce9 or bounce21 or bounce50 or bounceSAvwap) and reactShort and mktShortOk
+
+var int lastLongBar  = -9999
+var int lastShortBar = -9999
+bool cycleOk     = not onePerCycle or not avwapCycleUsed
+bool longSignal  = confirmOk and rawLong and cycleOk and (onePerCycle or (bar_index - lastLongBar > cooldownBars))
+bool shortSignal = confirmOk and rawShort and (bar_index - lastShortBar > cooldownBars)
+
+if longSignal
+    lastLongBar    := bar_index
+    avwapCycleUsed := true
+if shortSignal
+    lastShortBar := bar_index
+
+bool aPlusLong   = longSignal and aPlusBonus
+bool reclaimLong = longSignal and not aPlusBonus and setupAReclaim
+bool bounceLong  = longSignal and not aPlusBonus and not setupAReclaim and setupBBounce
+bool wideStopHit = confirmOk and rawLongNoStop and not tightStopOk and cycleOk
+bool pullbackZone= fLeading and fE50Up and weeklyOk and momLeaderOk and liqOk and adrOk and antiParaOk and rsOk and ((not na(activeAvwap) and close <= activeAvwap * 1.015) or (not na(dE9) and close <= dE9 * 1.012) or (not na(dE21) and close <= dE21 * 1.02))
+
+// === SIGNAL-CODE FÜR PINE SCREENER ===
+//  4.0 = KAUF A+ (3-Way Confluence)
+//  3.0 = KAUF Setup A (EMA 9 + AVWAP Reclaim)
+//  2.0 = KAUF Setup B (21/50 EMA Bounce)
+//  1.5 = Trigger da, aber Stop > Max ADR (auf 5m/15m timen!)
+//  1.0 = Top-Leader in Pullback-Zone (Bereit für Intraday-Reclaim!)
+//  0.0 = Kein Setup
+// -1.0 = Short Signal
+float sigCode = aPlusLong ? 4.0 : reclaimLong ? 3.0 : bounceLong ? 2.0 : wideStopHit ? 1.5 : pullbackZone ? 1.0 : shortSignal ? -1.0 : 0.0
+float maxMom  = math.max(nz(fP3m, -999.0), nz(fP6m, -999.0))
+
+// === DIE 10 PINE-SCREENER SPALTEN (plot) ===
+plot(sigCode,               title="1. Signal-Code (4=A+, 3=Recl, 2=Bnc, 1=PB-Zone)", color=sigCode >= 2 ? color.lime : sigCode >= 1 ? color.yellow : sigCode < 0 ? color.red : color.gray, linewidth=2)
+plot(stopInAdr,             title="2. Stop Breite (x ADR)",                          color=color.aqua)
+plot(stopLodPct,            title="3. LoD Stop (%)",                                 color=color.orange)
+plot(maxPosPct,             title="4. Max Pos-Size (%)",                             color=color.white)
+plot(sigRsApprox,           title="5. RS-Score (1-99)",                              color=color.fuchsia)
+plot(maxMom > -900 ? maxMom : na, title="6. Beste 3M/6M Perf (%)",                   color=color.teal)
+plot(not na(fDolVol) ? fDolVol / 1e6 : na, title="7. Avg Dollar-Vol (Mio $)",        color=color.silver)
+plot(distAvwap,             title="8. AVWAP Distanz (%)",                            color=color.orange)
+plot(sigClstAbr,            title="9. EMA Cluster (x ABR)",                          color=color.yellow)
+plot(sigCrPct,              title="10. Closing Range (%)",                           color=color.green)
