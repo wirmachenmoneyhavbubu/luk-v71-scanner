@@ -21,7 +21,7 @@ sectorSym    = input.symbol("NASDAQ:SOXX","Sektor-ETF", group="Symbole")
 
 riskPct      = input.float(0.3, "Risiko pro Trade (%)", minval=0.05, maxval=5.0, step=0.05, group="Risiko & Stop")
 maxStopAdr   = input.float(1.0, "Max. LoD-Stop-Breite in x Tages-ADR", minval=0.2, maxval=3.0, step=0.1, group="Risiko & Stop")
-maxStopPct   = input.float(5.0, "Max. absoluter LoD-Stop (%)", minval=1.0, maxval=15.0, step=0.5, group="Risiko & Stop")
+maxStopPct   = input.float(7.0, "Max. absoluter LoD-Stop (%)", minval=1.0, maxval=15.0, step=0.5, group="Risiko & Stop")
 
 avwapMode      = input.string("Auto (Daily-Major auf Intraday, sonst Chart)", "AVWAP-Anker-Modus", options=["Auto (Daily-Major auf Intraday, sonst Chart)", "Immer Chart-Timeframe"], group="MTF & Struktur")
 intraTrendMode = input.string("Tages-Leading + Intraday-Pullback (Luk MTF)", "Trendfilter Intraday", options=["Tages-Leading + Intraday-Pullback (Luk MTF)", "Tages-Leading + Chart > 50 EMA", "Nur Chart-Timeframe (>50 & >150)"], group="MTF & Struktur")
@@ -274,7 +274,11 @@ float fsClose  = isDailyTf ? sClose      : hsClose
 float fsE9     = isDailyTf ? sE9         : hsE9
 float fsE50    = isDailyTf ? sE50        : hsE50
 
-float sigRsApprox = (not na(fRsSt) and not na(fRsBench)) ? math.max(1.0, math.min(99.0, 50.0 + (fRsSt - fRsBench) * 50.0)) : na
+smoothTanh(float x) =>
+    float ex = math.exp(2.0 * math.max(-10.0, math.min(10.0, x)))
+    (ex - 1.0) / (ex + 1.0)
+
+float sigRsApprox = (not na(fRsSt) and not na(fRsBench)) ? math.max(1.0, math.min(99.0, 50.0 + 49.0 * smoothTanh((fRsSt - fRsBench) * 1.15))) : na
 float distAvwap   = (not na(activeAvwap) and activeAvwap > 0) ? (close / activeAvwap - 1.0) * 100.0 : na
 
 float sigEmaMax  = math.max(sigEma9, math.max(sigEma21, sigEma50))
@@ -331,7 +335,8 @@ bool test21 = not na(refE21) and ref21Up and activeLoD <= refE21 * (1.0 + tolPct
 bool test50 = not na(refE50) and fE50Up  and activeLoD <= refE50 * (1.0 + tolPct * 0.003) and close > refE50
 bool shakeoutReversal  = sigUPrevL or sigGapDn or (timeframe.isintraday and flushedVwap and close > ivwap)
 bool intraMicroTrigger = not timeframe.isintraday or (close > sigEma9 and (not requirePrevHigh or sigBPrevH))
-bool setupBBounce      = enable21Bounce and (test21 or test50) and shakeoutReversal and intraMicroTrigger and pastMinBars and not (close[1] > refE21 and low[1] > refE21 * (1.0 + tolPct * 0.003) and not test21)
+bool prevCleanAbove21 = close[1] > refE21 and low[1] > refE21 * (1.0 + tolPct * 0.003)
+bool setupBBounce      = enable21Bounce and (test21 or test50) and shakeoutReversal and intraMicroTrigger and pastMinBars and not (test21 and not prevCleanAbove21 and close[2] > refE21 and low[1] <= refE21 * (1.0 + tolPct * 0.003) and close[1] > refE21)
 
 bool triggerLong = setupAReclaim or setupBBounce
 bool vwapIntraOk = not timeframe.isintraday or not requireVwapIntra or (not na(ivwap) and close > ivwap)

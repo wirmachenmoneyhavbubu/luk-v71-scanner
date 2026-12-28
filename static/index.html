@@ -928,7 +928,8 @@
           </td>
           <td class="mono">
             <b>$${r.price?.toFixed(2) ?? '—'}</b>
-            ${r.entry_price && r.entry_price !== r.price ? `<div style="font-size:11px; color:var(--muted);">Trig: $${r.entry_price.toFixed(2)}</div>` : ''}
+            ${r.category === "PULLBACK_WATCH" && r.trigger_price ? `<div style="font-size:11px; color:var(--amber);">Trig: $${r.trigger_price.toFixed(2)} (+${r.dist_to_trigger_pct}%)</div>` : (r.entry_price && r.entry_price !== r.price ? `<div style="font-size:11px; color:var(--muted);">Trig: $${r.entry_price.toFixed(2)}</div>` : '')}
+            ${r.rvol != null ? `<div style="font-size:10.5px; color:${r.rvol >= 1.3 ? 'var(--lime)' : 'var(--muted)'};">RVOL: ${r.rvol}x</div>` : ''}
           </td>
           <td class="mono">
             <div class="trade-box">
@@ -996,6 +997,7 @@
             <div class="m-kv">
               <span>Kurs / Entry</span>
               <b>$${r.price?.toFixed(2) ?? '—'}</b>
+              ${r.category === "PULLBACK_WATCH" && r.trigger_price ? `<div style="font-size:11px; color:var(--amber);">Trigger ab $${r.trigger_price.toFixed(2)} (+${r.dist_to_trigger_pct}%)</div>` : (r.rvol != null ? `<div style="font-size:11px; color:var(--muted);">RVOL Pace: ${r.rvol}x</div>` : '')}
             </div>
             <div class="m-kv">
               <span>LoD-Stop (% | ADR)</span>

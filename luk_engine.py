@@ -661,10 +661,12 @@ def evaluate_symbol_luk_v71(
         fs_e50 = float(sec_d["e50"][sc_i]) if sc_i >= 0 else math.nan
 
         sig_rs_approx = (
-            max(1.0, min(99.0, 50.0 + (f_rs_st - f_rs_bench) * 50.0))
+            max(1.0, min(99.0, 50.0 + 49.0 * math.tanh((f_rs_st - f_rs_bench) * 1.15)))
             if (not math.isnan(f_rs_st) and not math.isnan(f_rs_bench))
             else math.nan
         )
+        if t == n - 1 and meta.get("ibd_rs") is not None:
+            sig_rs_approx = float(meta["ibd_rs"])
 
         # Cluster & Extension & Stop Mathematik
         e9_t, e21_t, e50_t, e150_t = float(sig_ema9[t]), float(sig_ema21[t]), float(sig_ema50[t]), float(sig_ema150[t])
@@ -847,16 +849,11 @@ def evaluate_symbol_luk_v71(
         long_signal = confirm_ok and raw_long and cycle_ok and cooldown_ok
         short_signal = confirm_ok and raw_short and ((t - last_short_bar) > cfg.cooldown_bars)
 
-        # === BACKTEST-ENGINE (15% @ 3R, 15% @ 5R, 70% Core Trail EMA21 / BE nach 3R) ===
-        if in_active_trade and (not math.isnan(trade_r)) and trade_r > 0:
-            if h[t] >= trade_entry + 3.0 * trade_r:
-                hit_3r = True
-            if h[t] >= trade_entry + 5.0 * trade_r:
-                hit_5r = True
-
+        # === BACKTEST-ENGINE (FIX: Stop/BE-Prüfung VOR neuem +3R/+5R Check, echter BE-Stop nach +3R!) ===
         trail_ref_ema = e21_t if is_daily_tf else first_valid(f_e21, e50_t)
         prev_trail_ref = float(sig_ema21[t - 1]) if (is_daily_tf and t >= 1) else trail_ref_ema
-        hit_stop_now = in_active_trade and (not long_signal) and (l[t] <= trade_stop)
+        active_bt_stop = (trade_entry if hit_3r else trade_stop) if in_active_trade else math.nan
+        hit_stop_now = in_active_trade and (not long_signal) and (not math.isnan(active_bt_stop)) and (l[t] <= active_bt_stop)
         hit_trail_exit = (
             in_active_trade
             and (not long_signal)
@@ -868,7 +865,7 @@ def evaluate_symbol_luk_v71(
         )
 
         if (hit_stop_now or hit_trail_exit or (in_active_trade and long_signal)) and (not math.isnan(trade_r)) and trade_r > 0:
-            core_exit_price = (trade_entry if hit_3r else trade_stop) if hit_stop_now else float(c[t])
+            core_exit_price = active_bt_stop if hit_stop_now else float(c[t])
             core_r = (core_exit_price - trade_entry) / trade_r
             if hit_5r:
                 realized_r = 0.15 * 3.0 + 0.15 * 5.0 + 0.70 * max(0.0, core_r)
@@ -883,6 +880,12 @@ def evaluate_symbol_luk_v71(
                 bt_wins += 1
             if not long_signal:
                 in_active_trade = False
+
+        if in_active_trade and (not hit_stop_now) and (not hit_trail_exit) and (not long_signal) and (not math.isnan(trade_r)) and trade_r > 0:
+            if h[t] >= trade_entry + 3.0 * trade_r:
+                hit_3r = True
+            if h[t] >= trade_entry + 5.0 * trade_r:
+                hit_5r = True
 
         if long_signal:
             sig_kind = "A+" if aplus_bonus else ("SETUP_A" if setup_a_reclaim else "SETUP_B")
@@ -974,7 +977,27 @@ def evaluate_symbol_luk_v71(
     dist_52w = ((close_now / h52_val - 1.0) * 100.0) if (not math.isnan(h52_val) and h52_val > 0) else math.nan
     a_vol50_live = float(d_struct["a_vol50"][d_live_i])
     d_vol_live = float(d_struct["volume"][d_live_i])
-    rvol = (d_vol_live / a_vol50_live) if (not math.isnan(a_vol50_live) and a_vol50_live > 0) else math.nan
+    sess_frac = 1.0
+    if market_is_open:
+        ny_now = pd.Timestamp.now(tz="America/New_York")
+        el_min = max(15.0, min(390.0, (ny_now.hour * 60 + ny_now.minute) - (9 * 60 + 30)))
+        sess_frac = max(0.06, el_min / 390.0)
+    rvol = (d_vol_live / (a_vol50_live * sess_frac)) if (not math.isnan(a_vol50_live) and a_vol50_live > 0) else math.nan
+
+    # Exakter nächster Reclaim-/Ausbruchs-Triggerpreis für Pullback-Watchlist
+    trig_candidates = [close_now]
+    if not math.isnan(st["e9_t"]):
+        trig_candidates.append(float(st["e9_t"]))
+    if cfg.use_avwap_break and not math.isnan(avwap_now):
+        trig_candidates.append(avwap_now)
+    if (not is_daily_tf) and use_daily_anchor_on_intra and not math.isnan(st["f_e9"]):
+        trig_candidates.append(float(st["f_e9"]))
+    if (not is_daily_tf) and cfg.require_vwap_intra and not math.isnan(st["ivwap"]):
+        trig_candidates.append(float(st["ivwap"]))
+    if (not is_daily_tf) and cfg.require_prev_high and n >= 2:
+        trig_candidates.append(float(h[-2]))
+    next_trigger_px = max(trig_candidates) + 0.01
+    dist_to_trig_pct = max(0.0, (next_trigger_px / close_now - 1.0) * 100.0) if close_now > 0 else math.nan
 
     # Harter ADR-Filter für alle Ergebnisse (verhindert langsame Aktien < min_adr_pct komplett!)
     if not st["adr_ok"]:
@@ -1062,15 +1085,17 @@ def evaluate_symbol_luk_v71(
 
     bt_win_rate = (bt_wins * 100.0 / bt_total_trades) if bt_total_trades > 0 else math.nan
 
-    # Qualitäts-Score innerhalb der Kategorie (RS + Tighter Stop + Cluster-Enge + Backtest)
+    # Qualitäts-Score innerhalb der Kategorie (RS + Tighter Stop + Nähe zum Trigger + Cluster-Enge)
     rs_score = st["sig_rs_approx"] if not math.isnan(st["sig_rs_approx"]) else 50.0
-    stop_adr_val = st["stop_in_adr"] if not math.isnan(st["stop_in_adr"]) else 1.5
+    stop_adr_val = eff_stop_adr if (eff_stop_adr is not None and not math.isnan(eff_stop_adr)) else 1.5
     clst_val = st["sig_clst_abr"] if not math.isnan(st["sig_clst_abr"]) else 3.0
+    trig_proximity_bonus = max(0.0, (3.0 - dist_to_trig_pct)) * 6.0 if (category == "PULLBACK_WATCH" and not math.isnan(dist_to_trig_pct)) else 0.0
     quality_score = round(
         priority * 10.0
-        + rs_score * 0.6
+        + rs_score * 0.65
         + max(0.0, (1.5 - stop_adr_val)) * 20.0
         + max(0.0, (3.0 - clst_val)) * 5.0
+        + trig_proximity_bonus
         + (12.0 if st["near_prior_base"] else 0.0)
         + (8.0 if st["confluence_3way"] else 0.0),
         1,
@@ -1106,6 +1131,8 @@ def evaluate_symbol_luk_v71(
         "stop_pct": _clean(eff_stop_pct, 2),
         "stop_adr": _clean(eff_stop_adr, 2),
         "cur_r_mult": _clean(cur_r_mult, 2),
+        "trigger_price": _clean(next_trigger_px, 2),
+        "dist_to_trigger_pct": _clean(dist_to_trig_pct, 2),
         "target_3r": _clean(target_3r, 2),
         "target_5r": _clean(target_5r, 2),
         "max_pos_pct": _clean(st["max_pos_pct"], 1),
@@ -1193,6 +1220,21 @@ class LukMarketScanner:
         rows = data.get("data", [])
         total_liquid = len(rows)
 
+        # Echtes IBD-Perzentil-RS (1–99) über ALLE ~2.740 liquiden US-Aktien berechnen!
+        rs_raw_map: dict[str, float] = {}
+        for item in rows:
+            d = item.get("d", [])
+            if len(d) >= 9 and d[0]:
+                p3 = float(d[6]) if d[6] is not None else 0.0
+                p6 = float(d[7]) if d[7] is not None else p3
+                py = float(d[8]) if d[8] is not None else p6
+                rs_raw_map[str(d[0])] = 0.45 * p3 + 0.30 * p6 + 0.25 * py
+        sorted_rs_names = sorted(rs_raw_map.keys(), key=lambda k: rs_raw_map[k])
+        n_rs = max(1, len(sorted_rs_names) - 1)
+        ibd_rs_lookup: dict[str, float] = {
+            nm: round(1.0 + 98.0 * idx / n_rs, 1) for idx, nm in enumerate(sorted_rs_names)
+        }
+
         long_cands: list[dict[str, Any]] = []
         short_cands: list[dict[str, Any]] = []
 
@@ -1232,6 +1274,7 @@ class LukMarketScanner:
                 "market_cap": mcap,
                 "est_dol_vol": est_dol_vol,
                 "pre_mom": max(p3, p6),
+                "ibd_rs": ibd_rs_lookup.get(str(name)),
             }
 
             # Long-Kandidat: Momentum + Nähe/über EMA50
